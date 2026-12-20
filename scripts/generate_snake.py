@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Retina-Sharp Studio-Lit Orthographic 3D GitHub Contribution Snake Generator (Pure NYU Violet Edition).
+Full-Bleed Retina-Sharp Studio-Lit Orthographic 3D GitHub Contribution Snake Generator (NYU Violet Edition).
 
-Renders a seamless, pure-white (#FFFFFF) Retina-resolution (1600x360)
+Renders an edge-to-edge, pure-white (#FFFFFF) Retina-resolution (1600x234)
 orthographic 3D snake animation in official NYU Violet (#57068C -> #8900E1)
-eating raised ceramic-style emerald contribution blocks on a 53x7 GitHub grid.
-Pair with the official NYU vector SVG logo in your GitHub README for infinite sharpness.
+eating raised ceramic-style emerald contribution blocks on a 53x7 GitHub grid
+with zero wasted margins around all four edges.
 """
 
 import argparse
@@ -24,9 +24,30 @@ from PIL import Image, ImageDraw, ImageFilter
 COLS = 53
 ROWS = 7
 
+# Tight full-bleed layout in 1x logical units (minimal clearance only for 3D extrusion & soft shadow)
+PITCH_X_1X = 16.0
+PITCH_Y_1X = 16.0
+TILE_W_1X = 12.4
+TILE_H_1X = 12.4
+TILE_RADIUS_1X = 2.4
+
+GRID_W_1X = (COLS - 1) * PITCH_X_1X + TILE_W_1X  # 844.4
+GRID_H_1X = (ROWS - 1) * PITCH_Y_1X + TILE_H_1X  # 108.4
+
+PAD_LEFT_1X = 3.6
+PAD_RIGHT_1X = 5.6
+PAD_TOP_1X = 10.4
+PAD_BOTTOM_1X = 6.2
+
+TOTAL_W_1X = PAD_LEFT_1X + GRID_W_1X + PAD_RIGHT_1X   # 853.6
+TOTAL_H_1X = PAD_TOP_1X + GRID_H_1X + PAD_BOTTOM_1X   # 125.0
+
 OUT_W = 1600
-OUT_H = 360
-DPI_MULT = OUT_W / 960.0
+DPI_MULT = OUT_W / TOTAL_W_1X
+OUT_H = int(round(TOTAL_H_1X * DPI_MULT))
+if OUT_H % 2 != 0:
+    OUT_H += 1
+
 SSAA = 2
 SCALE = DPI_MULT * SSAA
 W = OUT_W * SSAA
@@ -35,16 +56,14 @@ H = OUT_H * SSAA
 FPS = 20
 BG_COLOR = (255, 255, 255)
 
-PITCH_X = 16.0 * SCALE
-PITCH_Y = 16.0 * SCALE
-TILE_W = 12.2 * SCALE
-TILE_H = 12.2 * SCALE
-TILE_RADIUS = 2.4 * SCALE
+PITCH_X = PITCH_X_1X * SCALE
+PITCH_Y = PITCH_Y_1X * SCALE
+TILE_W = TILE_W_1X * SCALE
+TILE_H = TILE_H_1X * SCALE
+TILE_RADIUS = TILE_RADIUS_1X * SCALE
 
-GRID_W = (COLS - 1) * PITCH_X + TILE_W
-GRID_H = (ROWS - 1) * PITCH_Y + TILE_H
-ORIGIN_X = (W - GRID_W) / 2.0
-ORIGIN_Y = (H - GRID_H) / 2.0 + 7.0 * SCALE
+ORIGIN_X = PAD_LEFT_1X * SCALE
+ORIGIN_Y = PAD_TOP_1X * SCALE
 
 NYU_VIOLET = (87, 6, 140)
 NYU_DEEP_VIOLET = (51, 6, 98)
@@ -329,13 +348,13 @@ def draw_eat_ripple(draw_main: ImageDraw.ImageDraw, col: int, row: int, age: flo
         return
     cx, cy = cell_center_px(col, row)
     t = ease_out_cubic(age)
-    half = (TILE_W * 0.48) + t * (4.6 * SCALE)
+    half = (TILE_W * 0.48) + t * (3.6 * SCALE)
     alpha = int(170 * (1.0 - age) ** 1.5)
     if alpha <= 4:
         return
     draw_main.rounded_rectangle(
         [cx - half, cy - half, cx + half, cy + half],
-        radius=TILE_RADIUS + t * 1.6 * SCALE,
+        radius=TILE_RADIUS + t * 1.4 * SCALE,
         outline=(*NYU_ULTRA_VIOLET, alpha),
         width=max(2, int(round(1.1 * SCALE))),
     )
@@ -472,7 +491,7 @@ def save_optimized_gif(frames_rgb: list[Image.Image], output_path: str, fps: int
     )
 
 
-def render_animation(grid: list[list[int]], output_path: str) -> None:
+def render_animation(grid: list[list[int]], output_path: str, preview_path: str = "") -> None:
     waypoints = build_snake_path(grid)
     dense_path = resample_smooth_path(waypoints, samples_per_unit=10.0)
 
@@ -563,15 +582,20 @@ def render_animation(grid: list[list[int]], output_path: str) -> None:
         out_rgb = out_rgb.filter(ImageFilter.UnsharpMask(radius=0.8, percent=55, threshold=2))
         frames_out.append(out_rgb)
 
+    if preview_path:
+        Path(preview_path).parent.mkdir(parents=True, exist_ok=True)
+        frames_out[58].save(preview_path)
+
     save_optimized_gif(frames_out, output_path, FPS)
     size_kb = os.path.getsize(output_path) / 1024.0
     print(f"Saved {output_path} ({len(frames_out)} frames, {OUT_W}x{OUT_H}, {size_kb:.1f} KB)")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate a pure Retina-sharp 3D NYU Violet GitHub snake GIF.")
+    parser = argparse.ArgumentParser(description="Generate a full-bleed Retina-sharp 3D NYU Violet GitHub snake GIF.")
     parser.add_argument("--username", type=str, default="", help="GitHub username (requires GITHUB_TOKEN env var).")
     parser.add_argument("--output", type=str, default="github_snake_nyu_3d.gif", help="Output GIF file path.")
+    parser.add_argument("--preview", type=str, default="", help="Optional preview PNG path.")
     parser.add_argument("--seed", type=int, default=2026, help="Random seed for demo contribution grid.")
     args = parser.parse_args()
 
@@ -583,7 +607,7 @@ def main() -> None:
         print("Using realistic demo contribution grid (pass --username and GITHUB_TOKEN for live data)...")
         grid = generate_demo_grid(seed=args.seed)
 
-    render_animation(grid=grid, output_path=args.output)
+    render_animation(grid=grid, output_path=args.output, preview_path=args.preview)
 
 
 if __name__ == "__main__":
